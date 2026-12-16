@@ -1,0 +1,187 @@
+﻿@page "/question/{Id:int}"
+@inject ForumService Forum
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@using ForumApp.Models
+@using System.Security.Claims
+@using System.Linq
+
+@if (question == null)
+{
+    <div class="alert alert-warning">Вопрос не найден.</div>
+}
+else
+{
+    @if (canEdit)
+    {
+        <div class="d-flex gap-2 mb-3">
+            <a class="btn btn-sm btn-outline-primary" href="@($"/edit-question/{question.Id}")">
+                <i class="bi bi-pencil me-1"></i>Редактировать
+            </a>
+            <button class="btn btn-sm btn-outline-danger" @onclick="DeleteQuestion">
+                <i class="bi bi-trash me-1"></i>Удалить
+            </button>
+        </div>
+    }
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <h1 class="h4 fw-bold mb-0">@question.Title</h1>
+                <span class="badge @GetStatusBadgeClass(question.Status)">@question.Status</span>
+            </div>
+            <p class="lead">@question.Description</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <small class="text-muted">
+                    <i class="bi bi-person me-1"></i>@Forum.GetAuthorName(question.AuthorId)
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-calendar3 me-1"></i>@question.CreatedAt.ToString("dd.MM.yyyy HH:mm")
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-star me-1"></i>@question.Rating
+                </small>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-success" @onclick="() => RateQuestion(1)">
+                        <i class="bi bi-arrow-up"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => RateQuestion(-1)">
+                        <i class="bi bi-arrow-down"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3 class="h5 fw-bold mb-3">💬 Ответы (@question.Answers.Count)</h3>
+
+    @if (!question.Answers.Any())
+    {
+        <div class="alert alert-light border">Ответов пока нет. Будьте первым!</div>
+    }
+
+    @foreach (var a in question.Answers)
+    {
+        <div class="card mb-3 @(a.IsAccepted ? "border-success" : "")">
+            <div class="card-body">
+                <p class="mb-3">@a.Text</p>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <small class="text-muted">
+                        <i class="bi bi-person me-1"></i>@Forum.GetAuthorName(a.AuthorId)
+                        <span class="mx-2">·</span>
+                        <i class="bi bi-star me-1"></i>@a.Rating
+                        @if (a.IsAccepted)
+                        {
+                            <span class="badge bg-success ms-2">✅ Принят</span>
+                        }
+                        <span class="mx-2">·</span>
+                        <i class="bi bi-eye me-1"></i>@question.Views
+
+                    </small>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-success" @onclick="() => RateAnswer(a.Id, 1)">
+                            <i class="bi bi-arrow-up"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => RateAnswer(a.Id, -1)">
+                            <i class="bi bi-arrow-down"></i>
+                        </button>
+                        @if (!a.IsAccepted && question.Status != QuestionStatus.Closed)
+                        {
+                            <button class="btn btn-sm btn-outline-primary" @onclick="() => Accept(a.Id)">
+                                <i class="bi bi-check2-circle me-1"></i>Принять
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            <h4 class="h6 fw-bold mb-3">Добавить ответ</h4>
+            <textarea class="form-control mb-3" @bind="newAnswerText" placeholder="Ваш ответ..."></textarea>
+            <button class="btn btn-primary" @onclick="AddAnswer">
+                <i class="bi bi-send me-1"></i>Отправить
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Question? question;
+    private string newAnswerText = string.Empty;
+    private string currentUserId = string.Empty;
+    private bool canEdit = false;
+    private bool isAdmin = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        currentUserId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        isAdmin = state.User.IsInRole("Admin");
+
+        question = Forum.GetQuestion(Id);
+        canEdit = question != null && (question.AuthorId == currentUserId || isAdmin);
+
+        question = Forum.GetQuestion(Id);
+        if (question != null)
+        {
+            Forum.IncrementViews(question.Id);
+            question = Forum.GetQuestion(Id); 
+        }
+    }
+
+    private string GetStatusBadgeClass(QuestionStatus status)
+    {
+        return status switch
+        {
+            QuestionStatus.Open => "bg-success",
+            QuestionStatus.Closed => "bg-secondary",
+            QuestionStatus.Hidden => "bg-danger",
+            _ => "bg-info"
+        };
+    }
+
+    private void RateQuestion(int delta)
+    {
+        if (question == null) return;
+        Forum.RateQuestion(question.Id, delta);
+        question = Forum.GetQuestion(Id);
+    }
+
+    private void RateAnswer(int answerId, int delta)
+    {
+        if (question == null) return;
+        Forum.RateAnswer(answerId, delta);
+        question = Forum.GetQuestion(Id);
+    }
+
+    private void Accept(int answerId)
+    {
+        if (question == null) return;
+        Forum.AcceptAnswer(question.Id, answerId);
+        question = Forum.GetQuestion(Id);
+    }
+
+    private void AddAnswer()
+    {
+        if (question == null || string.IsNullOrWhiteSpace(newAnswerText)) return;
+        if (string.IsNullOrEmpty(currentUserId))
+        {
+            Nav.NavigateTo("/Account/Login", true);
+            return;
+        }
+
+        Forum.AddAnswer(question.Id, newAnswerText, currentUserId);
+        newAnswerText = string.Empty;
+        question = Forum.GetQuestion(Id);
+    }
+
+    private void DeleteQuestion()
+    {
+        if (question == null) return;
+        Forum.DeleteQuestion(question.Id);
+        Nav.NavigateTo("/");
+    }
+}

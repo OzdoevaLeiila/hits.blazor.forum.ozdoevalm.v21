@@ -1,0 +1,77 @@
+﻿@page "/edit-question/{Id:int}"
+@inject ForumService Forum
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@using ForumApp.Models
+@using System.Security.Claims
+
+@if (question == null)
+{
+    <div class="alert alert-warning">Вопрос не найден.</div>
+}
+else
+{
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+            <div class="card">
+                <div class="card-body">
+                    <h1 class="h4 fw-bold mb-4"> Редактировать вопрос</h1>
+
+                    <div class="mb-3">
+                        <label class="form-label">Заголовок</label>
+                        <input class="form-control" @bind="title" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Описание</label>
+                        <textarea class="form-control" rows="5" @bind="description"></textarea>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary" @onclick="Save">
+                            <i class="bi bi-check2 me-1"></i>Сохранить
+                        </button>
+                        <a class="btn btn-outline-secondary" href="@($"/question/{Id}")">Отмена</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Question? question;
+    private string title = string.Empty;
+    private string description = string.Empty;
+    private string currentUserId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        currentUserId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+        question = Forum.GetQuestion(Id);
+        if (question != null)
+        {
+            
+            if (question.AuthorId != currentUserId && !state.User.IsInRole("Admin"))
+            {
+                Nav.NavigateTo("/");
+                return;
+            }
+
+            title = question.Title;
+            description = question.Description;
+        }
+    }
+
+    private void Save()
+    {
+        if (question == null || string.IsNullOrWhiteSpace(title)) return;
+
+        Forum.UpdateQuestion(question.Id, title, description);
+        Nav.NavigateTo($"/question/{question.Id}");
+    }
+}

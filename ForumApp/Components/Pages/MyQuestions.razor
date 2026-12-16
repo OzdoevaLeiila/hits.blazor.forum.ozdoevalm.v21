@@ -1,0 +1,140 @@
+﻿@page "/my-questions"
+@inject ForumService Forum
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@using ForumApp.Models
+@using System.Security.Claims
+@using System.Linq
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-2"> Мои вопросы</h1>
+    <button class="btn btn-primary" @onclick="GoToAsk">
+        <i class="bi bi-plus-circle me-1"></i>Задать вопрос
+    </button>
+</div>
+
+@if (string.IsNullOrEmpty(currentUserId))
+{
+    <div class="alert alert-warning">
+        <i class="bi bi-exclamation-triangle me-1"></i>Чтобы увидеть свои вопросы, войдите в аккаунт.
+    </div>
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Статус</label>
+                    <select class="form-select" @bind="selectedStatus">
+                        <option value="">Все</option>
+                        <option value="@QuestionStatus.Open">Открытые</option>
+                        <option value="@QuestionStatus.Closed">Закрытые</option>
+                        <option value="@QuestionStatus.Hidden">Скрытые</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <label class="form-label">Сортировка</label>
+                    <select class="form-select" @bind="sortOption">
+                        <option value="date">По дате</option>
+                        <option value="rating">По рейтингу</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-4">
+                    <button class="btn btn-outline-secondary w-100" @onclick="ResetFilters">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Сбросить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!GetMyQuestions().Any())
+    {
+        <div class="alert alert-info text-center py-4">
+            <i class="bi bi-info-circle me-1"></i>У вас пока нет вопросов. Задайте первый!
+        </div>
+    }
+
+    @foreach (var q in GetMyQuestions())
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <h5 class="card-title mb-0">
+                        <a href="@($"/question/{q.Id}")" class="text-decoration-none text-dark">@q.Title</a>
+                    </h5>
+                    <span class="badge @GetStatusBadgeClass(q.Status)">@q.Status</span>
+                </div>
+                <p class="card-text text-muted">@q.Description</p>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <small class="text-muted">
+                        <i class="bi bi-calendar3 me-1"></i>@q.CreatedAt.ToString("dd.MM.yyyy HH:mm")
+                        <span class="mx-2">·</span>
+                        <i class="bi bi-star me-1"></i>@q.Rating
+                        <span class="mx-2">·</span>
+                        <i class="bi bi-chat-dots me-1"></i>@q.Answers.Count
+                        <span class="mx-2">·</span>
+                        <i class="bi bi-eye me-1"></i>@q.Views
+                        @if (q.Views >= 10 || q.Answers.Count >= 3)
+                        {
+                            <span class="badge bg-warning text-dark ms-2">🔥 Горячий</span>
+                        }
+                    </small>
+                    <a class="btn btn-sm btn-outline-primary" href="@($"/question/{q.Id}")">
+                        Открыть<i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                    <a class="btn btn-sm btn-outline-primary" href="@($"/edit-question/{q.Id}")">
+                        <i class="bi bi-pencil"></i>
+                    </a>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteQuestion(q.Id)">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private string currentUserId = string.Empty;
+    private QuestionStatus? selectedStatus;
+    private string sortOption = "date";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        currentUserId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+    }
+
+    private List<Question> GetMyQuestions()
+    {
+        bool sortByRating = sortOption == "rating";
+        return Forum.GetQuestionsByAuthor(currentUserId, selectedStatus, sortByRating);
+    }
+
+    private string GetStatusBadgeClass(QuestionStatus status)
+    {
+        return status switch
+        {
+            QuestionStatus.Open => "bg-success",
+            QuestionStatus.Closed => "bg-secondary",
+            QuestionStatus.Hidden => "bg-danger",
+            _ => "bg-info"
+        };
+    }
+
+    private void GoToAsk() => Nav.NavigateTo("/ask");
+
+    private void ResetFilters()
+    {
+        selectedStatus = null;
+        sortOption = "date";
+    }
+
+    private void DeleteQuestion(int id)
+    {
+        Forum.DeleteQuestion(id);
+        StateHasChanged();
+    }
+}

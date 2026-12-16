@@ -1,0 +1,68 @@
+﻿@page "/moderation"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.AspNetCore.Authorization
+@inject ForumService Forum
+@using ForumApp.Models
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-0">🛡 Модерация</h1>
+    <a class="btn btn-outline-secondary" href="/">
+        <i class="bi bi-arrow-left me-1"></i>На главную
+    </a>
+</div>
+
+@foreach (var q in Forum.GetQuestions(null, includeHidden: true))
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <h5 class="card-title mb-0">@q.Title</h5>
+                <span class="badge @GetStatusBadgeClass(q.Status)">@q.Status</span>
+            </div>
+            <p class="card-text text-muted">@q.Description</p>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-sm btn-outline-warning" @onclick="() => Hide(q.Id)">
+                    <i class="bi bi-eye-slash me-1"></i>Скрыть
+                </button>
+                <button class="btn btn-sm btn-outline-success" @onclick="() => Close(q.Id)">
+                    <i class="bi bi-check2-circle me-1"></i>Закрыть
+                </button>
+                <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(q.Id)">
+                    @(pendingDeleteId == q.Id ? "Точно удалить?" : "Удалить")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private void Hide(int id) => Forum.HideQuestion(id);
+    private void Close(int id) => Forum.CloseQuestion(id);
+
+    private int? pendingDeleteId;
+
+    private void Delete(int id)
+    {
+        if (pendingDeleteId == id)
+        {
+            Forum.DeleteQuestion(id);
+            pendingDeleteId = null;
+            StateHasChanged();
+        }
+        else
+        {
+            pendingDeleteId = id;
+        }
+    }
+
+    private string GetStatusBadgeClass(QuestionStatus status)
+    {
+        return status switch
+        {
+            QuestionStatus.Open => "bg-success",
+            QuestionStatus.Closed => "bg-secondary",
+            QuestionStatus.Hidden => "bg-danger",
+            _ => "bg-info"
+        };
+    }
+}

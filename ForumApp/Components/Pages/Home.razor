@@ -1,0 +1,219 @@
+﻿@page "/"
+@inject ForumService Forum
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@using ForumApp.Models
+@using System.Security.Claims
+@using System.Linq
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-2">💬 Вопросы сообщества</h1>
+    <div class="d-flex gap-2">
+        @if (isAuthenticated)
+        {
+            <button class="btn btn-primary" @onclick="GoToAsk">
+                <i class="bi bi-plus-circle me-1"></i>Задать вопрос
+            </button>
+        }
+        else
+        {
+            <button class="btn btn-primary" @onclick="GoToLogin">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Войти, чтобы задать вопрос
+            </button>
+        }
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Всего</div>
+                <div class="display-6">@allQuestionsCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Открытых</div>
+                <div class="display-6 text-success">@openCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Закрытых</div>
+                <div class="display-6 text-secondary">@closedCount</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Скрытых</div>
+                <div class="display-6 text-danger">@hiddenCount</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label">Статус</label>
+                <select class="form-select" @bind="selectedStatus">
+                    <option value="">Все</option>
+                    <option value="@QuestionStatus.Open">Открытые</option>
+                    <option value="@QuestionStatus.Closed">Закрытые</option>
+                    <option value="@QuestionStatus.Hidden">Скрытые</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Поиск</label>
+                <input class="form-control" @bind="searchText" placeholder="По заголовку..." />
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Сортировка</label>
+                <select class="form-select" @bind="sortOption">
+                    <option value="date">По дате</option>
+                    <option value="rating">По рейтингу</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label">Минимальный рейтинг</label>
+                <input class="form-control" type="number" @bind="minRating" min="0" />
+            </div>
+            <div class="col-12 col-md-4">
+                <button class="btn btn-outline-secondary w-100" @onclick="ResetFilters">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Сбросить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if(!GetFilteredQuestions().Any())
+{
+    <div class="alert alert-info text-center py-4">
+        <i class="bi bi-info-circle me-1"></i>Вопросов пока нет. Будьте первым!
+    </div>
+}
+
+@foreach (var q in GetFilteredQuestions())
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <h5 class="card-title mb-0">
+                    <a href="@($"/question/{q.Id}")" class="text-decoration-none text-dark">@q.Title</a>
+                </h5>
+                <span class="badge @GetStatusBadgeClass(q.Status)">@q.Status</span>
+            </div>
+            <p class="card-text text-muted">@q.Description</p>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <small class="text-muted">
+                    <i class="bi bi-person me-1"></i>@Forum.GetAuthorName(q.AuthorId)
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-calendar3 me-1"></i>@q.CreatedAt.ToString("dd.MM.yyyy HH:mm")
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-star me-1"></i>@q.Rating
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-chat-dots me-1"></i>@q.Answers.Count
+                    <span class="mx-2">·</span>
+                    <i class="bi bi-eye me-1"></i>@q.Views
+                    @if (q.Views >= 10 || q.Answers.Count >= 3)
+                    {
+                        <span class="badge bg-warning text-dark ms-2"
+                              title="Вопрос просмотрели более 10 раз или на него дали 3 и более ответа">
+                            🔥 Горячий
+                        </span>
+                    }
+                </small>
+                <a class="btn btn-sm btn-outline-primary" href="@($"/question/{q.Id}")">
+                    Открыть<i class="bi bi-arrow-right ms-1"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private QuestionStatus? selectedStatus;
+    private string searchText = string.Empty;
+    private bool isAuthenticated = false;
+
+    private int allQuestionsCount;
+    private int openCount;
+    private int closedCount;
+    private int hiddenCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        isAuthenticated = state.User.Identity?.IsAuthenticated ?? false;
+        LoadStats();
+    }
+
+    private void LoadStats()
+    {
+        var all = Forum.GetQuestions();
+        allQuestionsCount = all.Count;
+        openCount = all.Count(q => q.Status == QuestionStatus.Open);
+        closedCount = all.Count(q => q.Status == QuestionStatus.Closed);
+        hiddenCount = all.Count(q => q.Status == QuestionStatus.Hidden);
+    }
+
+    private bool sortByRating = false;
+
+    private int minRating = 0;
+    private string sortOption = "date";
+
+    private List<Question> GetFilteredQuestions()
+    {
+        bool sortByRating = sortOption == "rating";
+
+        var questions = Forum.GetQuestions(selectedStatus, sortByRating: sortByRating);
+
+        if (minRating > 0)
+        {
+            questions = questions.Where(q => q.Rating >= minRating).ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            questions = questions
+                .Where(q => q.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        return questions;
+    }
+
+    private string GetStatusBadgeClass(QuestionStatus status)
+    {
+        return status switch
+        {
+            QuestionStatus.Open => "bg-success",
+            QuestionStatus.Closed => "bg-secondary",
+            QuestionStatus.Hidden => "bg-danger",
+            _ => "bg-info"
+        };
+    }
+
+    private void GoToAsk() => Nav.NavigateTo("/ask");
+    private void GoToLogin() => Nav.NavigateTo("/Account/Login", true);
+    private void GoToModeration() => Nav.NavigateTo("/moderation");
+
+    private void ResetFilters()
+    {
+        selectedStatus = null;
+        searchText = string.Empty;
+        minRating = 0;
+        sortOption = "date";
+    }
+
+
+}
