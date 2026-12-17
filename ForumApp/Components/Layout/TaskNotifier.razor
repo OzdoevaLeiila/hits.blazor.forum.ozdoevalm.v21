@@ -1,0 +1,41 @@
+﻿@using Microsoft.AspNetCore.SignalR.Client
+@inject NavigationManager Nav
+@implements IAsyncDisposable
+
+@if (!string.IsNullOrEmpty(lastMessage))
+{
+    <div class="alert alert-info alert-dismissible fade show m-3" role="alert">
+        <i class="bi bi-broadcast me-1"></i>
+        <strong>Онлайн-обновление:</strong> @lastMessage
+        <button type="button" class="btn-close" @onclick="() => lastMessage = string.Empty"></button>
+    </div>
+}
+
+@code {
+    private HubConnection? hubConnection;
+    private string lastMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        hubConnection = new HubConnectionBuilder()
+            .WithUrl(Nav.ToAbsoluteUri("/projecthub"))
+            .WithAutomaticReconnect()
+            .Build();
+
+        hubConnection.On<string, string, string>("TaskChanged", (project, task, status) =>
+        {
+            lastMessage = $"[{DateTime.Now:HH:mm:ss}] «{project}» → задача «{task}»: {status}";
+            InvokeAsync(StateHasChanged);
+        });
+
+        await hubConnection.StartAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (hubConnection is not null)
+        {
+            await hubConnection.DisposeAsync();
+        }
+    }
+}

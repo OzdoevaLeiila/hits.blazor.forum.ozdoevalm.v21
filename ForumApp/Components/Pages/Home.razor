@@ -1,24 +1,22 @@
 ﻿@page "/"
-@inject ForumService Forum
+@inject ProjectService ProjectSvc
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthProvider
 @using ForumApp.Models
-@using System.Security.Claims
-@using System.Linq
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
-    <h1 class="h3 fw-bold mb-2">💬 Вопросы сообщества</h1>
+    <h1 class="h3 fw-bold mb-2">📋 Система управления проектами</h1>
     <div class="d-flex gap-2">
         @if (isAuthenticated)
         {
-            <button class="btn btn-primary" @onclick="GoToAsk">
-                <i class="bi bi-plus-circle me-1"></i>Задать вопрос
+            <button class="btn btn-primary" @onclick="GoToCreateTask">
+                <i class="bi bi-plus-circle me-1"></i>Новая задача
             </button>
         }
-        else
+        @if (!isAuthenticated)
         {
             <button class="btn btn-primary" @onclick="GoToLogin">
-                <i class="bi bi-box-arrow-in-right me-1"></i>Войти, чтобы задать вопрос
+                <i class="bi bi-box-arrow-in-right me-1"></i>Войти
             </button>
         }
     </div>
@@ -28,34 +26,56 @@
     <div class="col-6 col-md-3">
         <div class="card text-center h-100">
             <div class="card-body">
-                <div class="text-muted small">Всего</div>
-                <div class="display-6">@allQuestionsCount</div>
+                <div class="text-muted small">Всего задач</div>
+                <div class="display-6">@allTasks.Count</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="card text-center h-100">
             <div class="card-body">
-                <div class="text-muted small">Открытых</div>
-                <div class="display-6 text-success">@openCount</div>
+                <div class="text-muted small">Новые</div>
+                <div class="display-6 text-success">@newCount</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="card text-center h-100">
             <div class="card-body">
-                <div class="text-muted small">Закрытых</div>
-                <div class="display-6 text-secondary">@closedCount</div>
+                <div class="text-muted small">В работе</div>
+                <div class="display-6 text-warning">@inProgressCount</div>
             </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="card text-center h-100">
             <div class="card-body">
-                <div class="text-muted small">Скрытых</div>
-                <div class="display-6 text-danger">@hiddenCount</div>
+                <div class="text-muted small">Выполнено</div>
+                <div class="display-6 text-secondary">@doneCount</div>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="mb-3">Прогресс по проектам</h5>
+        @foreach (var p in projects)
+        {
+            var total = p.Tasks.Count;
+            var done = p.Tasks.Count(t => t.Status == ProjectTaskStatus.Done);
+            var percent = total == 0 ? 0 : done * 100 / total;
+
+            <div class="mb-3">
+                <div class="d-flex justify-content-between">
+                    <strong>@p.Name</strong>
+                    <span class="text-muted small">@done / @total (@percent%)</span>
+                </div>
+                <div class="progress mt-1" style="height: 18px;">
+                    <div class="progress-bar bg-success" style="width:@(percent)%"></div>
+                </div>
+            </div>
+        }
     </div>
 </div>
 
@@ -66,25 +86,14 @@
                 <label class="form-label">Статус</label>
                 <select class="form-select" @bind="selectedStatus">
                     <option value="">Все</option>
-                    <option value="@QuestionStatus.Open">Открытые</option>
-                    <option value="@QuestionStatus.Closed">Закрытые</option>
-                    <option value="@QuestionStatus.Hidden">Скрытые</option>
+                    <option value="@ProjectTaskStatus.New">Новые</option>
+                    <option value="@ProjectTaskStatus.InProgress">В работе</option>
+                    <option value="@ProjectTaskStatus.Done">Выполнено</option>
                 </select>
             </div>
             <div class="col-12 col-md-4">
                 <label class="form-label">Поиск</label>
-                <input class="form-control" @bind="searchText" placeholder="По заголовку..." />
-            </div>
-            <div class="col-12 col-md-4">
-                <label class="form-label">Сортировка</label>
-                <select class="form-select" @bind="sortOption">
-                    <option value="date">По дате</option>
-                    <option value="rating">По рейтингу</option>
-                </select>
-            </div>
-            <div class="col-12 col-md-4">
-                <label class="form-label">Минимальный рейтинг</label>
-                <input class="form-control" type="number" @bind="minRating" min="0" />
+                <input class="form-control" @bind="searchText" placeholder="По названию задачи..." />
             </div>
             <div class="col-12 col-md-4">
                 <button class="btn btn-outline-secondary w-100" @onclick="ResetFilters">
@@ -95,125 +104,119 @@
     </div>
 </div>
 
-@if(!GetFilteredQuestions().Any())
+@if (filteredTasks.Count == 0)
 {
     <div class="alert alert-info text-center py-4">
-        <i class="bi bi-info-circle me-1"></i>Вопросов пока нет. Будьте первым!
+        <i class="bi bi-info-circle me-1"></i>Задач пока нет. Создайте первую!
     </div>
 }
-
-@foreach (var q in GetFilteredQuestions())
+@if (filteredTasks.Count > 0)
 {
-    <div class="card mb-3">
-        <div class="card-body">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-                <h5 class="card-title mb-0">
-                    <a href="@($"/question/{q.Id}")" class="text-decoration-none text-dark">@q.Title</a>
-                </h5>
-                <span class="badge @GetStatusBadgeClass(q.Status)">@q.Status</span>
-            </div>
-            <p class="card-text text-muted">@q.Description</p>
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <small class="text-muted">
-                    <i class="bi bi-person me-1"></i>@Forum.GetAuthorName(q.AuthorId)
-                    <span class="mx-2">·</span>
-                    <i class="bi bi-calendar3 me-1"></i>@q.CreatedAt.ToString("dd.MM.yyyy HH:mm")
-                    <span class="mx-2">·</span>
-                    <i class="bi bi-star me-1"></i>@q.Rating
-                    <span class="mx-2">·</span>
-                    <i class="bi bi-chat-dots me-1"></i>@q.Answers.Count
-                    <span class="mx-2">·</span>
-                    <i class="bi bi-eye me-1"></i>@q.Views
-                    @if (q.Views >= 10 || q.Answers.Count >= 3)
-                    {
-                        <span class="badge bg-warning text-dark ms-2"
-                              title="Вопрос просмотрели более 10 раз или на него дали 3 и более ответа">
-                            🔥 Горячий
-                        </span>
-                    }
-                </small>
-                <a class="btn btn-sm btn-outline-primary" href="@($"/question/{q.Id}")">
-                    Открыть<i class="bi bi-arrow-right ms-1"></i>
-                </a>
-            </div>
-        </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Задача</th>
+                    <th>Проект</th>
+                    <th>Исполнитель</th>
+                    <th>Приоритет</th>
+                    <th>Срок</th>
+                    <th>Статус</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in filteredTasks)
+                {
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@t.Title</div>
+                            @if (!string.IsNullOrWhiteSpace(t.Description))
+                            {
+                                <small class="text-muted">@t.Description</small>
+                            }
+                        </td>
+                        <td>@t.Project?.Name</td>
+                        <td>@(t.Participant?.FullName ?? "—")</td>
+                        <td><span class="badge bg-light text-dark">@t.Priority</span></td>
+                        <td>@(t.DueDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                        <td>
+                            <select class="form-select form-select-sm"
+                                    value="@t.Status"
+                                    @onchange="e => ChangeStatus(t, e)">
+                                <option value="@ProjectTaskStatus.New">Новая</option>
+                                <option value="@ProjectTaskStatus.InProgress">В работе</option>
+                                <option value="@ProjectTaskStatus.Done">Выполнено</option>
+                            </select>
+                        </td>
+                        <td>
+                            <a class="btn btn-sm btn-outline-primary" href="@($"/tasks/edit/{t.Id}")">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 }
 
 @code {
-    private QuestionStatus? selectedStatus;
+    private List<ProjectTask> allTasks = new();
+    private List<Project> projects = new();
+    private List<ProjectTask> filteredTasks = new();
+
+    private ProjectTaskStatus? selectedStatus;
     private string searchText = string.Empty;
     private bool isAuthenticated = false;
 
-    private int allQuestionsCount;
-    private int openCount;
-    private int closedCount;
-    private int hiddenCount;
+    private int newCount => allTasks.Count(t => t.Status == ProjectTaskStatus.New);
+    private int inProgressCount => allTasks.Count(t => t.Status == ProjectTaskStatus.InProgress);
+    private int doneCount => allTasks.Count(t => t.Status == ProjectTaskStatus.Done);
 
     protected override async Task OnInitializedAsync()
     {
         var state = await AuthProvider.GetAuthenticationStateAsync();
         isAuthenticated = state.User.Identity?.IsAuthenticated ?? false;
-        LoadStats();
+        LoadData();
     }
 
-    private void LoadStats()
+    private void LoadData()
     {
-        var all = Forum.GetQuestions();
-        allQuestionsCount = all.Count;
-        openCount = all.Count(q => q.Status == QuestionStatus.Open);
-        closedCount = all.Count(q => q.Status == QuestionStatus.Closed);
-        hiddenCount = all.Count(q => q.Status == QuestionStatus.Hidden);
+        projects = ProjectSvc.GetProjects(true);
+        allTasks = ProjectSvc.GetTasks();
+        ApplyFilters();
     }
 
-    private bool sortByRating = false;
-
-    private int minRating = 0;
-    private string sortOption = "date";
-
-    private List<Question> GetFilteredQuestions()
+    private void ApplyFilters()
     {
-        bool sortByRating = sortOption == "rating";
+        var result = allTasks.AsEnumerable();
 
-        var questions = Forum.GetQuestions(selectedStatus, sortByRating: sortByRating);
-
-        if (minRating > 0)
-        {
-            questions = questions.Where(q => q.Rating >= minRating).ToList();
-        }
+        if (selectedStatus.HasValue)
+            result = result.Where(t => t.Status == selectedStatus.Value);
 
         if (!string.IsNullOrWhiteSpace(searchText))
-        {
-            questions = questions
-                .Where(q => q.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
+            result = result.Where(t => t.Title.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 
-        return questions;
+        filteredTasks = result.ToList();
     }
 
-    private string GetStatusBadgeClass(QuestionStatus status)
+    private void ChangeStatus(ProjectTask task, ChangeEventArgs e)
     {
-        return status switch
+        if (Enum.TryParse<ProjectTaskStatus>(e.Value?.ToString(), out var newStatus))
         {
-            QuestionStatus.Open => "bg-success",
-            QuestionStatus.Closed => "bg-secondary",
-            QuestionStatus.Hidden => "bg-danger",
-            _ => "bg-info"
-        };
+            ProjectSvc.UpdateTaskStatus(task.Id, newStatus);
+            LoadData();
+        }
     }
 
-    private void GoToAsk() => Nav.NavigateTo("/ask");
+    private void GoToCreateTask() => Nav.NavigateTo("/tasks/create");
     private void GoToLogin() => Nav.NavigateTo("/Account/Login", true);
-    private void GoToModeration() => Nav.NavigateTo("/moderation");
 
     private void ResetFilters()
     {
         selectedStatus = null;
         searchText = string.Empty;
-        minRating = 0;
-        sortOption = "date";
+        ApplyFilters();
     }
-
-
 }

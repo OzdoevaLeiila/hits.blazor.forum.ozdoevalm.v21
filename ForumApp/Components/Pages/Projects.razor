@@ -1,0 +1,121 @@
+﻿@page "/projects"
+@inject ProjectService ProjectSvc
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+@using ForumApp.Models
+@using System.Security.Claims
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-0">📁 Проекты</h1>
+    <button class="btn btn-primary" @onclick="() => showForm = !showForm">
+        <i class="bi bi-plus-circle me-1"></i>Новый проект
+    </button>
+</div>
+
+@if (showForm)
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5>Создать проект</h5>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Название</label>
+                    <input class="form-control" @bind="newName" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Дата начала</label>
+                    <input type="date" class="form-control" @bind="newStart" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Дата окончания</label>
+                    <input type="date" class="form-control" @bind="newEnd" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label">Описание</label>
+                    <textarea class="form-control" @bind="newDescription"></textarea>
+                </div>
+                <div class="col-12">
+                    <button class="btn btn-primary" @onclick="CreateProject">Сохранить</button>
+                    <button class="btn btn-outline-secondary ms-2" @onclick="() => showForm = false">Отмена</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!projects.Any())
+{
+    <div class="alert alert-info text-center">Проектов пока нет. Создайте первый!</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var p in projects)
+        {
+            var total = p.Tasks.Count;
+            var done = p.Tasks.Count(t => t.Status == ProjectTaskStatus.Done);
+            var percent = total == 0 ? 0 : done * 100 / total;
+
+            <div class="col-12 col-md-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <h5 class="card-title">@p.Name</h5>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteProject(p.Id)">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </div>
+                        <p class="text-muted">@p.Description</p>
+                        <div class="small text-muted mb-2">
+                            <i class="bi bi-calendar3 me-1"></i>@p.StartDate.ToString("dd.MM.yyyy") — @(p.EndDate?.ToString("dd.MM.yyyy") ?? "—")
+                        </div>
+                        <div class="progress mb-2" style="height: 18px;">
+                            <div class="progress-bar bg-success" style="width:@(percent)%">@percent%</div>
+                        </div>
+                        <div class="small text-muted">
+                            Задач: @total · Выполнено: @done
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Project> projects = new();
+    private bool showForm;
+    private string newName = string.Empty;
+    private string newDescription = string.Empty;
+    private DateTime newStart = DateTime.Today;
+    private DateTime? newEnd = DateTime.Today.AddMonths(1);
+    private string currentUserId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthProvider.GetAuthenticationStateAsync();
+        currentUserId = state.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        Load();
+    }
+
+    private void Load()
+    {
+        projects = ProjectSvc.GetProjects(true);
+    }
+
+    private void CreateProject()
+    {
+        if (string.IsNullOrWhiteSpace(newName)) return;
+        ProjectSvc.AddProject(newName, newDescription, newStart, newEnd, currentUserId);
+        newName = string.Empty;
+        newDescription = string.Empty;
+        showForm = false;
+        Load();
+    }
+
+    private void DeleteProject(int id)
+    {
+        ProjectSvc.DeleteProject(id);
+        Load();
+    }
+}

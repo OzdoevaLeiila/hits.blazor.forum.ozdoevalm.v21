@@ -5,30 +5,31 @@
     <aside class="sidebar">
         <div class="mb-4">
             <a class="navbar-brand fw-bold text-decoration-none" href="/">
-                <i class="bi bi-chat-square-text me-2"></i>Форум Q&A
+                <i class="bi bi-kanban me-2"></i>Project Manager
             </a>
         </div>
 
         <nav class="sidebar-nav mb-4">
             <a class="sidebar-link" href="/">
-                <i class="bi bi-house-door"></i>Главная
+                <i class="bi bi-house-door"></i>Дашборд
             </a>
-            <a class="sidebar-link" href="/ask">
-                <i class="bi bi-plus-circle"></i>Задать вопрос
+            <a class="sidebar-link" href="/projects">
+                <i class="bi bi-folder"></i>Проекты
+            </a>
+            <a class="sidebar-link" href="/tasks">
+                <i class="bi bi-list-task"></i>Задачи
+            </a>
+            <a class="sidebar-link" href="/tasks/create">
+                <i class="bi bi-plus-circle"></i>Новая задача
+            </a>
+            <a class="sidebar-link" href="/participants">
+                <i class="bi bi-people"></i>Участники
             </a>
 
             <AuthorizeView Roles="Admin">
                 <Authorized>
-                    <a class="sidebar-link" href="/moderation">
-                        <i class="bi bi-shield-check"></i>Модерация
-                    </a>
-                </Authorized>
-            </AuthorizeView>
-
-            <AuthorizeView>
-                <Authorized>
-                    <a class="sidebar-link" href="/my-questions">
-                        <i class="bi bi-list-check"></i>Мои вопросы
+                    <a class="sidebar-link" href="/reports">
+                        <i class="bi bi-bar-chart"></i>Отчёты
                     </a>
                 </Authorized>
             </AuthorizeView>
@@ -60,6 +61,7 @@
     </aside>
 
     <main class="main-content p-4">
+        <TaskNotifier />
         @Body
     </main>
 </div>

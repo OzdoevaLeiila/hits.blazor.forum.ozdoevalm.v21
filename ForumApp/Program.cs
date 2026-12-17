@@ -2,6 +2,7 @@ using ForumApp.Components;
 using ForumApp.Components.Account;
 using ForumApp.Data;
 using ForumApp.Services;
+using ForumApp.Hubs;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +55,8 @@ namespace ForumApp
             builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 
             // ===== 7. Сервисы приложения =====
-            builder.Services.AddScoped<ForumService>();
+            builder.Services.AddScoped<ProjectService>();
+            builder.Services.AddSignalR();
 
             // ===== 8. Email sender (заглушка) =====
             builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
@@ -90,6 +92,7 @@ namespace ForumApp
                 .AddInteractiveServerRenderMode();
 
             app.MapAdditionalIdentityEndpoints();
+            app.MapHub<ProjectHub>("/projecthub");
             app.MapPost("/logout", async (SignInManager<ApplicationUser> signInManager) =>
             {
                 await signInManager.SignOutAsync();
